@@ -48,6 +48,7 @@
 
     tor-browser
 
+    deezer-desktop
     appimage-run
     steam-run
     xwayland
