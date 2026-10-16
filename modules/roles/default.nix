@@ -16,7 +16,6 @@
     fd
     converseen
 
-    tauon
     audacity
     img2pdf
     qpdf
@@ -50,6 +49,8 @@
 
     tor-browser
 
+    deezer-desktop
+    ffmpeg
     appimage-run
     steam-run
     xwayland
@@ -59,12 +60,6 @@
     vulkan-tools
     gdb
     file
-
-    # Stream
-    deezer-desktop
-    cava
-    playerctl
-    ffmpeg
   ];
 
   imports = [
