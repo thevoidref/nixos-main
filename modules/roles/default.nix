@@ -65,6 +65,7 @@
     cava
     tauon
     playerctl
+    picard
   ];
 
   imports = [
