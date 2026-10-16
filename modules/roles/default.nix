@@ -49,8 +49,6 @@
 
     tor-browser
 
-    deezer-desktop
-    ffmpeg
     appimage-run
     steam-run
     xwayland
@@ -60,6 +58,13 @@
     vulkan-tools
     gdb
     file
+
+    # Stream
+    deezer-desktop
+    ffmpeg
+    cava
+    tauon
+    playerctl
   ];
 
   imports = [
