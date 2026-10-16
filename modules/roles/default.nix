@@ -16,6 +16,7 @@
     fd
     converseen
 
+    audacity
     img2pdf
     qpdf
     pdfarranger
@@ -49,6 +50,7 @@
     tor-browser
 
     deezer-desktop
+    ffmpeg
     appimage-run
     steam-run
     xwayland
