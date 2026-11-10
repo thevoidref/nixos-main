@@ -9,6 +9,9 @@
             obs-move-transition
             obs-backgroundremoval
             obs-source-record
+            obs-tuna
+            waveform
+            obs-vertical-canvas
         ];
     };
 }

@@ -10,7 +10,7 @@
 
   vscodium
   opencode
-  pi-coding-agent
+  claude-code
 
   python315
 ]

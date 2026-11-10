@@ -38,9 +38,7 @@
     evince
 
     foot
-    galculator
     loupe
-    clapper
 
     xwayland-satellite
   ];

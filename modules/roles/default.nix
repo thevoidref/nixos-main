@@ -25,6 +25,7 @@
     git
     tmux
     fuzzel
+    cliphist
     tree
     broot
     fastfetch
@@ -33,6 +34,10 @@
     hyprpicker
     cmatrix
     kooha
+    bitwarden-cli
+    google-chrome
+    _7zip-zstd
+    yt-dlp
 
     # Data Sync & Cloud Storage Layers
     rclone
@@ -60,12 +65,12 @@
     file
 
     # Stream
-    deezer-desktop
     ffmpeg
     cava
     tauon
     playerctl
     picard
+    deno
   ];
 
   imports = [

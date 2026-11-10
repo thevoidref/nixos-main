@@ -16,8 +16,10 @@
     ./networking.nix
     ./nix.nix
     ./power.nix
-    ./printers.nix
+    ./printing.nix
     ./shells.nix
     ./uinput.nix
+
+    ../printers
   ];
 }
