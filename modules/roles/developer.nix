@@ -5,4 +5,5 @@
   nodejs_24
   python3
   vscodium
+  nixd nixfmt
 ]

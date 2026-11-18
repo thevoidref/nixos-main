@@ -20,6 +20,10 @@
       url = "github:nix-community/nix-index-database";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nix-index-database = {
+      url = "github:nix-community/nix-index-database";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = inputs@{ self, nixpkgs, noctalia, ... }:
@@ -34,6 +38,7 @@
           ./hosts/${hostname}   # Machine hostName, hardware, drivers
           ./hosts/setup.nix     # Setup host envs & display
           ./users/setup.nix     # Setup users on the machine
+          inputs.nix-index-database.nixosModules.nix-index
           inputs.nix-index-database.nixosModules.nix-index
         ] ++ (hostCfg.extraModules or []);        # Machine type setup (desktop, server etc.)
       }
