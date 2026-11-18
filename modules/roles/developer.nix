@@ -1,16 +1,8 @@
 { pkgs }: with pkgs; [
-  gnumake
-  gcc
-  cmake
-  pkg-config
-  eza
-  bat
-  curlie
-  jq
-
-  vscodium
-  opencode
+  eza bat jq
   claude-code
-
-  python315
+  restic
+  nodejs_24
+  python3
+  vscodium
 ]

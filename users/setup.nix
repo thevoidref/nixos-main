@@ -5,7 +5,6 @@ let
     dev       = import ../modules/roles/developer.nix;
     admin     = import ../modules/roles/admin.nix;
     designer  = import ../modules/roles/designer.nix;
-    founder   = import ../modules/roles/founder.nix;
   };
 
   # Get users database

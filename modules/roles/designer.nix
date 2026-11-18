@@ -1,11 +1,1 @@
-{ pkgs }: with pkgs; [
-  inkscape
-  krita
-  pixieditor
-  libresprite
-  gimp
-
-  blender
-
-  kdePackages.kdenlive
-]
+{ pkgs }: with pkgs; [ inkscape gimp kdenlive ]

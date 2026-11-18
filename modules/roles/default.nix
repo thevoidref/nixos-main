@@ -1,76 +1,24 @@
 { pkgs, ... }: {
+
+  programs.nix-index-database.comma.enable = true;
+  programs.nix-ld.enable = true;
+  programs.direnv = { enable = true; nix-direnv.enable = true; };
+  programs.nh.enable = true;
+
   nixpkgs.config.allowUnfree = true;
 
   environment.systemPackages = with pkgs; [
-    # Core User Environment
-    btop
-    nvtopPackages.amd
-    duf
-    ncdu
-
-    # File management
-    thunar
-    yazi
-    ripgrep
-    zoxide
-    fd
-    converseen
-
-    audacity
-    img2pdf
-    qpdf
-    pdfarranger
-    curl
-    wget
-    git
-    tmux
-    fuzzel
-    cliphist
-    tree
-    broot
-    fastfetch
-    vesktop
-    ghostty
-    hyprpicker
-    cmatrix
-    kooha
-    bitwarden-cli
-    google-chrome
-    _7zip-zstd
-    yt-dlp
-
-    # Data Sync & Cloud Storage Layers
+    btop nvtopPackages.amd ncdu
+    yazi ripgrep zoxide fd file
+    curl git tmux
+    fuzzel cliphist hyprpicker ghostty
+    vesktop obsidian onlyoffice-desktopeditors
+    chromium
+    rbw
+    _7zip-zstd unzip zip
     rclone
-
-    # Universal Archives
-    gzip 
-    bzip2 
-    xz
-    unzip
-    zip
-
-    obsidian   
-    onlyoffice-desktopeditors 
-
-    tor-browser
-
-    appimage-run
-    steam-run
-    xwayland
-    xdpyinfo
-    xeyes
-    mesa-demos
-    vulkan-tools
-    gdb
-    file
-
-    # Stream
-    ffmpeg
-    cava
-    tauon
-    playerctl
-    picard
-    deno
+    qpdf pdfarranger
+    audacity ffmpeg playerctl tauon picard
   ];
 
   imports = [
@@ -83,5 +31,6 @@
     ../programs/docker
     ../programs/thunar
     ../programs/obs
+    ../programs/founder
   ];
 }

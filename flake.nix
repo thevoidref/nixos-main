@@ -4,12 +4,20 @@
   nixConfig = {
     extra-substituters = [ "https://noctalia.cachix.org" ];
     extra-trusted-public-keys = [ "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4=" ];
+    nix-index-database = {
+      url = "github:nix-community/nix-index-database";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     noctalia = {
       url = "github:noctalia-dev/noctalia-shell";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    nix-index-database = {
+      url = "github:nix-community/nix-index-database";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -26,8 +34,13 @@
           ./hosts/${hostname}   # Machine hostName, hardware, drivers
           ./hosts/setup.nix     # Setup host envs & display
           ./users/setup.nix     # Setup users on the machine
+          inputs.nix-index-database.nixosModules.nix-index
         ] ++ (hostCfg.extraModules or []);        # Machine type setup (desktop, server etc.)
       }
     ) hosts;
+    nix-index-database = {
+      url = "github:nix-community/nix-index-database";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 }
