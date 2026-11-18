@@ -1,9 +1,8 @@
 {
   void = {
     description = "Andre";
-    uid         = 1001;
     roles       = [ "dev" "admin" "designer" ];
-    extraGroups = [ "wheel" "networkmanager" "video" "render" "exampleGroup" "lp" "scanner" "docker" "input" "uinput"];
+    extraGroups = [ "wheel" "networkmanager" "video" "render" "lp" "scanner" "docker" "input" "uinput"];
     shell       = "fish";
 
     dotfilesUrl = "https://github.com/thevoidref/dotfiles.git";

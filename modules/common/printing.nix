@@ -6,8 +6,6 @@ let
   };
 in
 {
-  nixpkgs.config.allowUnfree = true;
-
   services.printing = {
     enable = true;
     drivers = with pkgs; [

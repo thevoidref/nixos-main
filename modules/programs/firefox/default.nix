@@ -46,9 +46,6 @@
 
       Preferences = {
         "browser.pocket.enabled" = false;
-        "browser.safebrowsing.enabled" = false;
-        "browser.safebrowsing.downloads.enabled" = false;
-        "browser.safebrowsing.malware.enabled" = false;
         "browser.search.suggest.enabled" = false; # Do not send keystrokes to search engines
         "browser.urlbar.suggest.searches" = false;
         "browser.urlbar.speculativeConnect.enabled" = false; # Stop pre-resolving links
@@ -59,7 +56,6 @@
         "loop.enabled" = false;
         "media.eme.enabled" = false;
         "media.gmp-eme-adobe.enabled" = false;
-        "media.peerconnection.enabled" = false;
         "media.peerconnection.ice.default_address_only" = true;
         "plugin.state.flash" = 0;
         "privacy.donatewithpaypal" = false;

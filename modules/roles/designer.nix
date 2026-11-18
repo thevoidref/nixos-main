@@ -1,1 +1,1 @@
-{ pkgs }: with pkgs; [ inkscape gimp kdenlive ]
+{ pkgs }: with pkgs; [ inkscape gimp kdePackages.kdenlive ]

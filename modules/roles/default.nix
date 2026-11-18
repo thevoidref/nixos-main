@@ -3,12 +3,9 @@
   programs.nix-index-database.comma.enable = true;
   programs.nix-ld.enable = true;
   programs.direnv = { enable = true; nix-direnv.enable = true; };
-  programs.nh.enable = true;
-
-  nixpkgs.config.allowUnfree = true;
 
   environment.systemPackages = with pkgs; [
-    btop nvtopPackages.amd ncdu
+    btop ncdu
     yazi ripgrep zoxide fd file
     curl git tmux
     fuzzel cliphist hyprpicker ghostty

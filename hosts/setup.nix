@@ -1,11 +1,7 @@
-{ lib, hostname, ... }:
-
-let
-  registry = import ./registry.nix {};
-  hostSpec = registry.${hostname};
-in
+{ lib, hostCfg, ... }:
 {
   imports = [
+    ../modules/common
     ../modules/display/cursors
     ../modules/display/fonts
     ../modules/display/sddm
@@ -13,10 +9,7 @@ in
   ]
   ++ lib.concatMap
     (env:
-      let
-        path = ../modules/environment + "/${env}";
-      in
-        lib.optionals (builtins.pathExists path) [ path ]
-    )
-    (hostSpec.envs or []);
+      let path = ../modules/environment + "/${env}";
+      in lib.optionals (builtins.pathExists path) [ path ])
+    (hostCfg.envs or []);
 }

@@ -1,0 +1,982 @@
+diff --git a/flake.nix b/flake.nix
+index 80b20e5..bed201f 100755
+--- a/flake.nix
++++ b/flake.nix
+@@ -1,38 +1,29 @@
+ {
+   description = "NixOS fleet";
+ 
+-  nixConfig = {
+-    extra-substituters = [ "https://noctalia.cachix.org" ];
+-    extra-trusted-public-keys = [ "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4=" ];
+-  };
+-
+   inputs = {
+     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+-    noctalia = {
+-      url = "github:noctalia-dev/noctalia-shell";
+-      inputs.nixpkgs.follows = "nixpkgs";
+-    };
+     nix-index-database = {
+       url = "github:nix-community/nix-index-database";
+       inputs.nixpkgs.follows = "nixpkgs";
+     };
+   };
+ 
+-  outputs = inputs@{ self, nixpkgs, noctalia, ... }:
++  outputs = inputs@{ self, nixpkgs, ... }:
+   let
+-    hosts = import ./hosts/registry.nix { rootPath = ./.; };
++    hosts = import ./hosts/registry.nix;
+   in {
+     nixosConfigurations = builtins.mapAttrs (hostname: hostCfg:
+       nixpkgs.lib.nixosSystem {
+         system = hostCfg.system;
+         specialArgs = { inherit inputs hostname hostCfg; };
+         modules = [
+-          ./hosts/${hostname}   # Machine hostName, hardware, drivers
+-          ./hosts/setup.nix     # Setup host envs & display
+-          ./users/setup.nix     # Setup users on the machine
++          ./hosts/${hostname}   # Machine: hardware, GPU, specifics
++          ./hosts/setup.nix     # Common base, display, environments
++          ./users/setup.nix     # Users and roles
+           inputs.nix-index-database.nixosModules.nix-index  # comma
+-        ] ++ (hostCfg.extraModules or []);        # Machine type setup (desktop, server etc.)
++        ];
+       }
+     ) hosts;
+   };
+-}
+\ No newline at end of file
++}
+diff --git a/hosts/dell-laptop/audio.nix b/hosts/dell-laptop/audio.nix
+deleted file mode 100755
+index 9e26dfe..0000000
+--- a/hosts/dell-laptop/audio.nix
++++ /dev/null
+@@ -1 +0,0 @@
+-{}
+\ No newline at end of file
+diff --git a/hosts/dell-laptop/default.nix b/hosts/dell-laptop/default.nix
+index f2f5df2..4c3da29 100755
+--- a/hosts/dell-laptop/default.nix
++++ b/hosts/dell-laptop/default.nix
+@@ -1,12 +1,17 @@
+-{ hostname, pkgs, lib, ... }:
++{ hostname, ... }:
+ {
++  # CHECK: must match the NixOS version this laptop was installed with
++  system.stateVersion = "26.05";
+   networking.hostName = hostname;
+ 
+   imports = [
+     ./hardware.nix
+-    ./printers.nix
+-    ./shells.nix
+-    ./audio.nix
+     ./graphics.nix
++    ./power.nix
+   ];
+-}
+\ No newline at end of file
++
++  my.printers = [
++    { name = "ET-2750"; ip = "192.168.1.79"; }
++    { name = "XP-2200"; ip = "192.168.1.10"; }
++  ];
++}
+diff --git a/hosts/dell-laptop/graphics.nix b/hosts/dell-laptop/graphics.nix
+index 5dd37dc..9fcc449 100755
+--- a/hosts/dell-laptop/graphics.nix
++++ b/hosts/dell-laptop/graphics.nix
+@@ -3,16 +3,11 @@
+   hardware.graphics = {
+     enable = true;
+     enable32Bit = true;
+-    extraPackages = with pkgs; [
+-      rocmPackages.clr.icd
+-    ];
++    extraPackages = [ pkgs.rocmPackages.clr.icd ];
+   };
+ 
+   services.xserver.videoDrivers = [ "amdgpu" ];
+   hardware.amdgpu.initrd.enable = true;
+-  hardware.enableAllFirmware = true;
+-
+-  nixpkgs.config.rocmSupport = true;
+ 
+   services.ollama = {
+     enable = true;
+@@ -25,10 +20,8 @@
+     environmentVariables = {
+       OLLAMA_KEEP_ALIVE = "10m";
+       OLLAMA_NUM_PARALLEL = "2";
+-
+       OLLAMA_CONTEXT_LENGTH = "8192";
+       OLLAMA_FLASH_ATTENTION = "1";
+-
+       OLLAMA_KV_CACHE_TYPE = "q8_0";
+       OLLAMA_IGPU_ENABLE = "1";
+       ROCBLAS_TENSILE_LIBPATH = "${pkgs.rocmPackages.rocblas}/lib/rocblas/library";
+@@ -37,16 +30,6 @@
+ 
+   environment.systemPackages = with pkgs; [
+     rocmPackages.rocm-smi
+-    rocmPackages.rocminfo
+-
+-    vulkan-tools
+-    clinfo
+-
+-    radeontop
++    nvtopPackages.amd
+   ];
+-
+-  environment.sessionVariables = {
+-    ROC_ENABLE_PRE_VEGA = "1";
+-    LIBVA_DRIVER_NAME = "radeonsi";
+-  };
+-}
+\ No newline at end of file
++}
+diff --git a/hosts/dell-laptop/printers.nix b/hosts/dell-laptop/printers.nix
+deleted file mode 100755
+index 3c5ee3e..0000000
+--- a/hosts/dell-laptop/printers.nix
++++ /dev/null
+@@ -1,63 +0,0 @@
+-{ pkgs, ... }:
+-
+-let
+-  printerFailover = pkgs.writeShellScript "printer-failover" ''
+-    set -euo pipefail
+-
+-    current="$(${pkgs.cups}/bin/lpstat -d 2>/dev/null | awk '{print $NF}' || true)"
+-
+-    # Ordered by priority (highest first)
+-    printers=(
+-      "ET-2750:192.168.1.79"
+-      "XP-2200:192.168.1.10"
+-    )
+-
+-    target=""
+-
+-    for printer in "''${printers[@]}"; do
+-      name="''${printer%%:*}"
+-      ip="''${printer##*:}"
+-
+-      if ${pkgs.iputils}/bin/ping -c1 -W1 "$ip" >/dev/null 2>&1; then
+-        target="$name"
+-        break
+-      fi
+-    done
+-
+-    # No printer reachable
+-    [ -n "$target" ] || exit 0
+-
+-    if [ "$current" != "$target" ]; then
+-      echo "Switching default printer: $current -> $target"
+-      ${pkgs.cups}/bin/lpadmin -d "$target"
+-    fi
+-  '';
+-in
+-{
+-  systemd.services.printer-failover = {
+-    description = "Automatic printer priority selection";
+-
+-    path = with pkgs; [
+-      cups
+-      iputils
+-      gawk
+-    ];
+-
+-    serviceConfig = {
+-      Type = "oneshot";
+-    };
+-
+-    script = ''
+-      ${printerFailover}
+-    '';
+-  };
+-
+-  systemd.timers.printer-failover = {
+-    wantedBy = [ "timers.target" ];
+-
+-    timerConfig = {
+-      OnBootSec = "30s";
+-      OnUnitActiveSec = "2min";
+-    };
+-  };
+-}
+\ No newline at end of file
+diff --git a/hosts/dell-laptop/shells.nix b/hosts/dell-laptop/shells.nix
+deleted file mode 100755
+index 7a73a41..0000000
+--- a/hosts/dell-laptop/shells.nix
++++ /dev/null
+@@ -1,2 +0,0 @@
+-{
+-}
+\ No newline at end of file
+diff --git a/hosts/north-desktop/boot.nix b/hosts/north-desktop/boot.nix
+deleted file mode 100755
+index 7e4786f..0000000
+--- a/hosts/north-desktop/boot.nix
++++ /dev/null
+@@ -1,33 +0,0 @@
+-{ pkgs, ... }:
+-
+-{
+-  boot.loader.systemd-boot = {
+-    enable = true;
+-    configurationLimit = 10;
+-    consoleMode = "max";
+-  };
+-
+-  boot.loader.efi.canTouchEfiVariables = true;
+-
+-  boot.kernelPackages = pkgs.linuxPackages_latest;
+-
+-  boot.kernelParams = [
+-    "mem_sleep_default=s2idle"
+-    "quiet"
+-    "splash"
+-    "boot.shell_on_fail"
+-    "loglevel=3"
+-    "rd.systemd.show_status=false"
+-    "rd.udev.log_level=3"
+-  ];
+-
+-  boot.initrd.systemd.enable = true;
+-  boot.initrd.verbose = false;
+-  boot.initrd.kernelModules = [ "nvidia" "nvidia_modeset" "nvidia_uvm" "nvidia_drm" ];
+-  boot.consoleLogLevel = 3;
+-
+-  imports = [
+-    ../../modules/programs/plymouth
+-  ];
+-}
+-
+diff --git a/hosts/north-desktop/default.nix b/hosts/north-desktop/default.nix
+index 33b5455..efdbcff 100755
+--- a/hosts/north-desktop/default.nix
++++ b/hosts/north-desktop/default.nix
+@@ -1,25 +1,17 @@
+-{ hostname, pkgs, lib, ... }:
+-
++{ hostname, ... }:
+ {
+   system.stateVersion = "26.05";
+-  
+   networking.hostName = hostname;
+ 
+   imports = [
+     ./hardware.nix
+-    
+-    ./audio.nix
+-    ./boot.nix
+     ./graphics.nix
+-    ./keyboards.nix
+-    ./locale.nix
+-    ./networking.nix
+-    ./nix.nix
+-    ./power.nix
+-    ./printing.nix
+-    ./shells.nix
+     ./uinput.nix
++  ];
++
++  boot.kernelParams = [ "mem_sleep_default=s2idle" ];
+ 
+-    ../printers
++  my.printers = [
++    { name = "ET2860"; ip = "192.168.1.15"; }
+   ];
+ }
+diff --git a/hosts/north-desktop/graphics.nix b/hosts/north-desktop/graphics.nix
+index a75b0e8..73ddcec 100755
+--- a/hosts/north-desktop/graphics.nix
++++ b/hosts/north-desktop/graphics.nix
+@@ -1,28 +1,23 @@
+ { pkgs, ... }:
+-
+ {
+   services.xserver.videoDrivers = [ "nvidia" ];
++  boot.initrd.kernelModules = [ "nvidia" "nvidia_modeset" "nvidia_uvm" "nvidia_drm" ];
+ 
+   hardware.nvidia = {
+     open = true;
+-
+     modesetting.enable = true;
+-
+     powerManagement.enable = false;
+     powerManagement.finegrained = false;
+-
+     nvidiaSettings = true;
+   };
+-  
++
+   hardware.graphics = {
+     enable = true;
+     enable32Bit = true;
+   };
+ 
+-  hardware.enableAllFirmware = true;
++  # NVENC for OBS (only on this host: CUDA is compiled locally)
++  programs.obs-studio.package = pkgs.obs-studio.override { cudaSupport = true; };
+ 
+-  environment.systemPackages = with pkgs; [
+-    vulkan-tools
+-    nvtopPackages.nvidia
+-  ];
++  environment.systemPackages = [ pkgs.nvtopPackages.nvidia ];
+ }
+diff --git a/hosts/north-desktop/nix.nix b/hosts/north-desktop/nix.nix
+deleted file mode 100755
+index 5230e4d..0000000
+--- a/hosts/north-desktop/nix.nix
++++ /dev/null
+@@ -1,10 +0,0 @@
+-{ pkgs, ... }:
+-
+-{
+-  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+-
+-  programs.nh.clean = {
+-    enable = true;
+-    extraArgs = "--keep 3 --keep-since 7d";
+-  };
+-}
+diff --git a/hosts/north-desktop/power.nix b/hosts/north-desktop/power.nix
+deleted file mode 100644
+index 7838325..0000000
+--- a/hosts/north-desktop/power.nix
++++ /dev/null
+@@ -1,5 +0,0 @@
+-{ ... }:
+-
+-{
+-}
+-
+diff --git a/hosts/north-desktop/shells.nix b/hosts/north-desktop/shells.nix
+deleted file mode 100755
+index 04618ac..0000000
+--- a/hosts/north-desktop/shells.nix
++++ /dev/null
+@@ -1,4 +0,0 @@
+-{ ... }:
+-
+-{
+-}
+diff --git a/hosts/printers/default.nix b/hosts/printers/default.nix
+deleted file mode 100644
+index 66c2480..0000000
+--- a/hosts/printers/default.nix
++++ /dev/null
+@@ -1,13 +0,0 @@
+-{ lib, ... } :
+-{
+-    hardware.printers = {
+-        ensurePrinters = [{
+-            name = "ET2860";
+-            deviceUri = "ipp://192.168.1.15/ipp/print";
+-            model = "everywhere";
+-        }];
+-        ensureDefaultPrinter = "ET2860";
+-    };
+-
+-    systemd.services.ensure-printers.wantedBy = lib.mkForce [ ];
+-}
+\ No newline at end of file
+diff --git a/hosts/registry.nix b/hosts/registry.nix
+index bf85389..d420349 100755
+--- a/hosts/registry.nix
++++ b/hosts/registry.nix
+@@ -1,16 +1,13 @@
+-{ ... }:
+ {
+   "dell-laptop" = {
+-    system        = "x86_64-linux";
+-    accessLists   = [ "admins" "developers" ];
+-    envs          = [ "niri" "gnome"];
+-    specialArgs   = {};
++    system      = "x86_64-linux";
++    accessLists = [ "admins" "developers" ];
++    envs        = [ "niri" "gnome" ];
+   };
+ 
+   "north-desktop" = {
+-    system        = "x86_64-linux";
+-    accessLists   = [ "admins" "developers" ];
+-    envs          = [ "niri" "gnome"];
+-    specialArgs   = {};
++    system      = "x86_64-linux";
++    accessLists = [ "admins" "developers" ];
++    envs        = [ "niri" "gnome" ];
+   };
+ }
+diff --git a/hosts/setup.nix b/hosts/setup.nix
+index 41cd07e..6e84695 100755
+--- a/hosts/setup.nix
++++ b/hosts/setup.nix
+@@ -1,11 +1,7 @@
+-{ lib, hostname, ... }:
+-
+-let
+-  registry = import ./registry.nix {};
+-  hostSpec = registry.${hostname};
+-in
++{ lib, hostCfg, ... }:
+ {
+   imports = [
++    ../modules/common
+     ../modules/display/cursors
+     ../modules/display/fonts
+     ../modules/display/sddm
+@@ -13,10 +9,7 @@ in
+   ]
+   ++ lib.concatMap
+     (env:
+-      let
+-        path = ../modules/environment + "/${env}";
+-      in
+-        lib.optionals (builtins.pathExists path) [ path ]
+-    )
+-    (hostSpec.envs or []);
++      let path = ../modules/environment + "/${env}";
++      in lib.optionals (builtins.pathExists path) [ path ])
++    (hostCfg.envs or []);
+ }
+diff --git a/hosts/north-desktop/audio.nix b/modules/common/audio.nix
+similarity index 100%
+rename from hosts/north-desktop/audio.nix
+rename to modules/common/audio.nix
+diff --git a/modules/common/boot.nix b/modules/common/boot.nix
+new file mode 100644
+index 0000000..aa2369b
+--- /dev/null
++++ b/modules/common/boot.nix
+@@ -0,0 +1,15 @@
++{ pkgs, ... }:
++{
++  boot.loader.systemd-boot = {
++    enable = true;
++    configurationLimit = 10;
++    consoleMode = "max";
++  };
++  boot.loader.efi.canTouchEfiVariables = true;
++
++  boot.kernelPackages = pkgs.linuxPackages_latest;
++  boot.kernelParams = [ "boot.shell_on_fail" ];
++  boot.initrd.systemd.enable = true;
++
++  imports = [ ../programs/plymouth ];   # splash + silent boot
++}
+diff --git a/modules/common/default.nix b/modules/common/default.nix
+new file mode 100644
+index 0000000..c165532
+--- /dev/null
++++ b/modules/common/default.nix
+@@ -0,0 +1,14 @@
++{ ... }:
++{
++  imports = [
++    ./audio.nix
++    ./boot.nix
++    ./keyboard.nix
++    ./locale.nix
++    ./networking.nix
++    ./nix.nix
++    ./printers.nix
++    ./printing.nix
++    ./system.nix
++  ];
++}
+diff --git a/hosts/north-desktop/keyboards.nix b/modules/common/keyboard.nix
+similarity index 100%
+rename from hosts/north-desktop/keyboards.nix
+rename to modules/common/keyboard.nix
+diff --git a/hosts/north-desktop/locale.nix b/modules/common/locale.nix
+similarity index 100%
+rename from hosts/north-desktop/locale.nix
+rename to modules/common/locale.nix
+diff --git a/hosts/north-desktop/networking.nix b/modules/common/networking.nix
+similarity index 100%
+rename from hosts/north-desktop/networking.nix
+rename to modules/common/networking.nix
+diff --git a/modules/common/nix.nix b/modules/common/nix.nix
+new file mode 100644
+index 0000000..2792bee
+--- /dev/null
++++ b/modules/common/nix.nix
+@@ -0,0 +1,17 @@
++{ ... }:
++{
++  nixpkgs.config.allowUnfree = true;
++
++  nix.settings = {
++    experimental-features = [ "nix-command" "flakes" ];
++    auto-optimise-store = true;
++  };
++
++  programs.nh = {
++    enable = true;
++    clean = {
++      enable = true;
++      extraArgs = "--keep 3 --keep-since 7d";
++    };
++  };
++}
+diff --git a/modules/common/printers.nix b/modules/common/printers.nix
+new file mode 100644
+index 0000000..547fc90
+--- /dev/null
++++ b/modules/common/printers.nix
+@@ -0,0 +1,60 @@
++{ config, lib, pkgs, ... }:
++
++# Network printers by priority: the first reachable one is added to CUPS
++# (IPP Everywhere) and set as default. Runs at boot and every 2 min,
++# never blocks nixos-rebuild.
++let
++  cfg = config.my.printers;
++  list = lib.concatMapStringsSep " " (p: "${p.name}:${p.ip}") cfg;
++
++  failover = pkgs.writeShellScript "printer-failover" ''
++    set -u
++    current="$(lpstat -d 2>/dev/null | awk '{print $NF}' || true)"
++
++    for printer in ${list}; do
++      name="''${printer%%:*}"
++      ip="''${printer##*:}"
++      ping -c1 -W1 "$ip" >/dev/null 2>&1 || continue
++
++      lpstat -p "$name" >/dev/null 2>&1 \
++        || lpadmin -p "$name" -E -v "ipp://$ip/ipp/print" -m everywhere
++
++      if [ "$current" != "$name" ]; then
++        echo "Default printer: $current -> $name"
++        lpadmin -d "$name"
++      fi
++      exit 0
++    done
++  '';
++in
++{
++  options.my.printers = lib.mkOption {
++    type = lib.types.listOf (lib.types.submodule {
++      options = {
++        name = lib.mkOption { type = lib.types.str; };
++        ip   = lib.mkOption { type = lib.types.str; };
++      };
++    });
++    default = [];
++    description = "Network printers, highest priority first.";
++  };
++
++  config = lib.mkIf (cfg != []) {
++    systemd.services.printer-failover = {
++      description = "Printer setup and priority selection";
++      after = [ "cups.service" "network-online.target" ];
++      wants = [ "network-online.target" ];
++      path = with pkgs; [ cups iputils gawk ];
++      serviceConfig.Type = "oneshot";
++      script = "${failover}";
++    };
++
++    systemd.timers.printer-failover = {
++      wantedBy = [ "timers.target" ];
++      timerConfig = {
++        OnBootSec = "30s";
++        OnUnitActiveSec = "2min";
++      };
++    };
++  };
++}
+diff --git a/hosts/north-desktop/printing.nix b/modules/common/printing.nix
+similarity index 93%
+rename from hosts/north-desktop/printing.nix
+rename to modules/common/printing.nix
+index e3aff83..deb0514 100755
+--- a/hosts/north-desktop/printing.nix
++++ b/modules/common/printing.nix
+@@ -6,8 +6,6 @@ let
+   };
+ in
+ {
+-  nixpkgs.config.allowUnfree = true;
+-
+   services.printing = {
+     enable = true;
+     drivers = with pkgs; [
+diff --git a/modules/common/system.nix b/modules/common/system.nix
+new file mode 100644
+index 0000000..26da25a
+--- /dev/null
++++ b/modules/common/system.nix
+@@ -0,0 +1,11 @@
++{ ... }:
++{
++  zramSwap.enable = true;
++  services.fwupd.enable = true;
++
++  # Automount + trash (Thunar)
++  services.udisks2.enable = true;
++  services.gvfs.enable = true;
++
++  hardware.enableRedistributableFirmware = true;
++}
+diff --git a/modules/display/cursors/default.nix b/modules/display/cursors/default.nix
+index 77ae38a..f871ee1 100755
+--- a/modules/display/cursors/default.nix
++++ b/modules/display/cursors/default.nix
+@@ -4,13 +4,10 @@ let
+   cursorSize  = 36;
+ in
+ {
+-  environment.systemPackages = with pkgs; [
+-    bibata-cursors
+-    capitaine-cursors-themed
+-  ];
++  environment.systemPackages = [ pkgs.capitaine-cursors-themed ];
+ 
+   environment.sessionVariables = {
+     XCURSOR_THEME = cursorTheme;
+     XCURSOR_SIZE  = toString cursorSize;
+   };
+-}
+\ No newline at end of file
++}
+diff --git a/modules/display/fonts/default.nix b/modules/display/fonts/default.nix
+index 7737c4a..3fd5802 100755
+--- a/modules/display/fonts/default.nix
++++ b/modules/display/fonts/default.nix
+@@ -1,18 +1,17 @@
+ { pkgs, ... }:
+ {
+   fonts = {
+-    enableDefaultPackages = true;
++    enableDefaultPackages = false;
+     packages = with pkgs; [
+       dejavu_fonts
+       liberation_ttf
+       noto-fonts
+       noto-fonts-color-emoji
+ 
+-      # Mono : Terminal & Code (Nerd)
+-      nerd-fonts.fira-code
+-      nerd-fonts.hack
++      # Mono: terminal & code
+       googlesans-code
+-      
++      nerd-fonts.hack
++
+       # UI
+       mona-sans
+       inter
+@@ -24,10 +23,11 @@
+     fontconfig = {
+       enable = true;
+       defaultFonts = {
+-        serif     = [ "Source Serif 4" "Liberation Serif" "DejaVu Serif" "Liberation Serif" "Noto Serif"];
+-        sansSerif = [ "Mona Sans" "Inter" "DejaVu Sans" "Liberation Sans" "Noto Sans"];
+-        monospace = [ "Google Sans Code" "Hack Nerd Font Mono" "DejaVu Sans Mono" "Liberation Mono" "Noto Sans Mono"];
++        serif     = [ "Source Serif 4" "Liberation Serif" "DejaVu Serif" "Noto Serif" ];
++        sansSerif = [ "Mona Sans" "Inter" "DejaVu Sans" "Liberation Sans" "Noto Sans" ];
++        monospace = [ "Google Sans Code" "Hack Nerd Font Mono" "DejaVu Sans Mono" "Liberation Mono" "Noto Sans Mono" ];
++        emoji     = [ "Noto Color Emoji" ];
+       };
+     };
+   };
+-}
+\ No newline at end of file
++}
+diff --git a/modules/display/sddm/default.nix b/modules/display/sddm/default.nix
+index 669cc7f..167010e 100755
+--- a/modules/display/sddm/default.nix
++++ b/modules/display/sddm/default.nix
+@@ -1,10 +1,9 @@
+-{ pkgs, inputs, ... }:
++{ pkgs, ... }:
+ {
+   services.displayManager.sddm = {
+-    enable  = true;
+-    wayland.enable = true;
+-    wayland.compositor = "kwin";
+-    theme   = "sddm-astronaut-theme";
++    enable = true;
++    wayland.enable = true;   # default compositor: weston
++    theme = "sddm-astronaut-theme";
+     extraPackages = with pkgs.kdePackages; [
+       qtsvg
+       qtvirtualkeyboard
+@@ -12,23 +11,15 @@
+     ];
+   };
+ 
+-  environment.systemPackages = with pkgs; [
+-    kdePackages.qtsvg
+-    kdePackages.qtvirtualkeyboard
+-    kdePackages.qtmultimedia
+-
++  environment.systemPackages = [
+     (pkgs.stdenvNoCC.mkDerivation {
+       pname = "sddm-astronaut-theme-custom";
+       version = "1.0";
+-
+       src = ../themes/sddm-astronaut-theme;
+-
+       installPhase = ''
+         mkdir -p $out/share/sddm/themes
+         cp -r . $out/share/sddm/themes/sddm-astronaut-theme
+       '';
+     })
+   ];
+-
+-  environment.etc."sddm/themes/sddm-astronaut-theme".source = ../themes/sddm-astronaut-theme;
+-}
+\ No newline at end of file
++}
+diff --git a/modules/environment/gnome/default.nix b/modules/environment/gnome/default.nix
+index f91bca9..940d84a 100755
+--- a/modules/environment/gnome/default.nix
++++ b/modules/environment/gnome/default.nix
+@@ -5,8 +5,6 @@
+ 
+   services.desktopManager.gnome.enable = true;
+ 
+-  programs.dconf.enable = true;
+-
+   environment.systemPackages = with pkgs; [
+     gnome-tweaks
+   ];
+diff --git a/modules/environment/kde/default.nix b/modules/environment/kde/default.nix
+deleted file mode 100755
+index e571887..0000000
+--- a/modules/environment/kde/default.nix
++++ /dev/null
+@@ -1,24 +0,0 @@
+-{ pkgs, lib, ... }:
+-{
+-  services.desktopManager.plasma6.enable = true;
+-
+-  xdg.portal = {
+-    enable = true;
+-    xdgOpenUsePortal = true;
+-    extraPortals = [ pkgs.kdePackages.xdg-desktop-portal-kde ];
+-    config.plasma = {
+-      default = lib.mkForce [ "kde" ];
+-      "org.freedesktop.impl.portal.ScreenCast" = [ "kde" ];
+-      "org.freedesktop.impl.portal.Screenshot" = [ "kde" ];
+-    };
+-  };
+-
+-  environment.systemPackages = with pkgs; [
+-    kdePackages.ark
+-    kdePackages.dolphin
+-    kdePackages.kate
+-    kdePackages.spectacle
+-    kdePackages.gwenview
+-    kdePackages.okular
+-  ];
+-}
+\ No newline at end of file
+diff --git a/modules/environment/niri/default.nix b/modules/environment/niri/default.nix
+index 903401c..94e5ff2 100755
+--- a/modules/environment/niri/default.nix
++++ b/modules/environment/niri/default.nix
+@@ -1,45 +1,25 @@
+-{ pkgs, lib, ... }:
+-
++{ pkgs, ... }:
+ {
++  # The niri module configures its own portals (gnome + gtk) for screencast
+   programs.niri.enable = true;
+-  programs.xwayland.enable = true;
+-
+-  xdg.portal = {
+-    enable = true;
+-    xdgOpenUsePortal = true;
+-
+-    extraPortals = with pkgs; [
+-      xdg-desktop-portal-gtk
+-      xdg-desktop-portal-wlr
+-    ];
+-
+-    config.niri = {
+-      default = lib.mkForce [ "wlr" "gtk" ];
+-      "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
+-      "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
+-    };
+-  };
+ 
+   environment.sessionVariables = {
+     NIXOS_OZONE_WL = "1";
+   };
+ 
+   environment.systemPackages = with pkgs; [
+-    noctalia-shell
++    noctalia
+     adw-gtk3
+     nwg-look
+     kdePackages.qt6ct
+     pywalfox-native
+ 
+     wayland-utils
+-    udisks
+-
+     wl-clipboard
+     evince
+-
+     foot
+     loupe
+ 
+     xwayland-satellite
+   ];
+-}
+\ No newline at end of file
++}
+diff --git a/modules/programs/docker/default.nix b/modules/programs/docker/default.nix
+index 208cc36..8814f80 100755
+--- a/modules/programs/docker/default.nix
++++ b/modules/programs/docker/default.nix
+@@ -1,4 +1,3 @@
+-{ pkgs, ... }: {
++{ ... }: {
+   virtualisation.docker.enable = true;
+-  users.extraGroups.docker.members = [ "void" ];
+-}
+\ No newline at end of file
++}
+diff --git a/modules/programs/firefox/default.nix b/modules/programs/firefox/default.nix
+index b2895db..b06c62c 100755
+--- a/modules/programs/firefox/default.nix
++++ b/modules/programs/firefox/default.nix
+@@ -46,9 +46,6 @@
+ 
+       Preferences = {
+         "browser.pocket.enabled" = false;
+-        "browser.safebrowsing.enabled" = false;
+-        "browser.safebrowsing.downloads.enabled" = false;
+-        "browser.safebrowsing.malware.enabled" = false;
+         "browser.search.suggest.enabled" = false; # Do not send keystrokes to search engines
+         "browser.urlbar.suggest.searches" = false;
+         "browser.urlbar.speculativeConnect.enabled" = false; # Stop pre-resolving links
+@@ -59,7 +56,6 @@
+         "loop.enabled" = false;
+         "media.eme.enabled" = false;
+         "media.gmp-eme-adobe.enabled" = false;
+-        "media.peerconnection.enabled" = false;
+         "media.peerconnection.ice.default_address_only" = true;
+         "plugin.state.flash" = 0;
+         "privacy.donatewithpaypal" = false;
+diff --git a/modules/programs/obs/default.nix b/modules/programs/obs/default.nix
+index 65a24cc..2dbdd7c 100644
+--- a/modules/programs/obs/default.nix
++++ b/modules/programs/obs/default.nix
+@@ -1,17 +1,17 @@
+ { pkgs, ... }:
+ {
+-    programs.obs-studio = {
+-        enable = true;
+-        package = pkgs.obs-studio.override { cudaSupport = true; };
+-        enableVirtualCamera = true;
+-        plugins = with pkgs.obs-studio-plugins; [
+-            obs-pipewire-audio-capture
+-            obs-move-transition
+-            obs-backgroundremoval
+-            obs-source-record
+-            obs-tuna
+-            waveform
+-            obs-vertical-canvas
+-        ];
+-    };
+-}
+\ No newline at end of file
++  # CUDA: enabled per host (see hosts/north-desktop/graphics.nix)
++  programs.obs-studio = {
++    enable = true;
++    enableVirtualCamera = true;
++    plugins = with pkgs.obs-studio-plugins; [
++      obs-pipewire-audio-capture
++      obs-move-transition
++      obs-backgroundremoval
++      obs-source-record
++      obs-tuna
++      waveform
++      obs-vertical-canvas
++    ];
++  };
++}
+diff --git a/modules/programs/plymouth/default.nix b/modules/programs/plymouth/default.nix
+index ee1ce36..436a49d 100755
+--- a/modules/programs/plymouth/default.nix
++++ b/modules/programs/plymouth/default.nix
+@@ -10,16 +10,17 @@
+       ];
+     };
+ 
+-    # Enable "Silent boot"
++    # Silent boot
+     consoleLogLevel = 3;
+     initrd.verbose = false;
+     kernelParams = [
+       "quiet"
+       "udev.log_level=3"
++      "rd.udev.log_level=3"
+       "systemd.show_status=auto"
++      "rd.systemd.show_status=false"
+     ];
+-    
+-    loader.timeout = 0;
+ 
++    loader.timeout = 0;
+   };
+-}
+\ No newline at end of file
++}
+diff --git a/modules/programs/syncthing/default.nix b/modules/programs/syncthing/default.nix
+index 498995f..d254cf4 100755
+--- a/modules/programs/syncthing/default.nix
++++ b/modules/programs/syncthing/default.nix
+@@ -7,6 +7,4 @@
+     dataDir = "/home/void/Share";
+     configDir = "/home/void/.config/syncthing";
+   };
+-
+-  networking.firewall.allowedTCPPorts = [ 8384 ];
+ }
+\ No newline at end of file
+diff --git a/modules/roles/default.nix b/modules/roles/default.nix
+index 1a685b6..860405b 100755
+--- a/modules/roles/default.nix
++++ b/modules/roles/default.nix
+@@ -3,12 +3,9 @@
+   programs.nix-index-database.comma.enable = true;
+   programs.nix-ld.enable = true;
+   programs.direnv = { enable = true; nix-direnv.enable = true; };
+-  programs.nh.enable = true;
+-
+-  nixpkgs.config.allowUnfree = true;
+ 
+   environment.systemPackages = with pkgs; [
+-    btop nvtopPackages.amd ncdu
++    btop ncdu
+     yazi ripgrep zoxide fd file
+     curl git tmux
+     fuzzel cliphist hyprpicker ghostty
+diff --git a/users/registry.nix b/users/registry.nix
+index 4a45ec1..c42ba66 100755
+--- a/users/registry.nix
++++ b/users/registry.nix
+@@ -1,9 +1,8 @@
+ {
+   void = {
+     description = "Andre";
+-    uid         = 1001;
+     roles       = [ "dev" "admin" "designer" ];
+-    extraGroups = [ "wheel" "networkmanager" "video" "render" "exampleGroup" "lp" "scanner" "docker" "input" "uinput"];
++    extraGroups = [ "wheel" "networkmanager" "video" "render" "lp" "scanner" "docker" "input" "uinput"];
+     shell       = "fish";
+ 
+     dotfilesUrl = "https://github.com/thevoidref/dotfiles.git";
+     

@@ -1,25 +1,17 @@
-{ hostname, pkgs, lib, ... }:
-
+{ hostname, ... }:
 {
   system.stateVersion = "26.05";
-  
   networking.hostName = hostname;
 
   imports = [
     ./hardware.nix
-    
-    ./audio.nix
-    ./boot.nix
     ./graphics.nix
-    ./keyboards.nix
-    ./locale.nix
-    ./networking.nix
-    ./nix.nix
-    ./power.nix
-    ./printing.nix
-    ./shells.nix
     ./uinput.nix
+  ];
 
-    ../printers
+  boot.kernelParams = [ "mem_sleep_default=s2idle" ];
+
+  my.printers = [
+    { name = "ET2860"; ip = "192.168.1.15"; }
   ];
 }
