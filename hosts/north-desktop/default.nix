@@ -7,6 +7,7 @@
     ./hardware.nix
     ./graphics.nix
     ./uinput.nix
+    ./automations
   ];
 
   boot.kernelParams = [ "mem_sleep_default=s2idle" ];
