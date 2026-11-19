@@ -8,7 +8,7 @@
     btop ncdu
     yazi ripgrep zoxide fd file
     curl git tmux
-    fuzzel cliphist hyprpicker ghostty
+    fuzzel cliphist hyprpicker ghostty cmatrix
     vesktop obsidian onlyoffice-desktopeditors
     chromium
     rbw

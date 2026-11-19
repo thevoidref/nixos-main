@@ -4,7 +4,10 @@ let
   cursorSize  = 36;
 in
 {
-  environment.systemPackages = [ pkgs.capitaine-cursors-themed ];
+  environment.systemPackages = [
+    pkgs.capitaine-cursors-themed
+    pkgs.bibata-cursors
+  ];
 
   environment.sessionVariables = {
     XCURSOR_THEME = cursorTheme;
