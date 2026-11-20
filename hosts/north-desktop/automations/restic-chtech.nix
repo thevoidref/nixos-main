@@ -22,6 +22,7 @@ in
       ExecStart = [
         "${pkgs.restic}/bin/restic copy --no-lock"
         "${pkgs.restic}/bin/restic check --read-data"
+        "${pkgs.restic}/bin/restic forget --prune --keep-within 7m"
       ];
       ExecStopPost = "-${hcPing}";
       Nice = 19;
