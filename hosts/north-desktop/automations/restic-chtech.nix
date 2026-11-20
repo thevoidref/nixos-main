@@ -1,4 +1,14 @@
 { pkgs, ... }:
+let
+  hcPing = pkgs.writeShellScript "hc-ping-chtech" ''
+    url=$(cat /home/void/.config/restic-chtech/hc-url)
+    case "''${1:-}" in
+      start) url="$url/start" ;;
+      *) [ "''${SERVICE_RESULT:-success}" = success ] || url="$url/fail" ;;
+    esac
+    exec ${pkgs.curl}/bin/curl -fsS -m 10 --retry 3 -o /dev/null "$url"
+  '';
+in
 {
   systemd.services.restic-chtech-copy = {
     description = "Copie restic B2 vers PC (chtech-n8n)";
@@ -8,10 +18,12 @@
       Type = "oneshot";
       User = "void";
       EnvironmentFile = "/home/void/.config/restic-chtech/env";
+      ExecStartPre = "-${hcPing} start";
       ExecStart = [
         "${pkgs.restic}/bin/restic copy --no-lock"
         "${pkgs.restic}/bin/restic check --read-data"
       ];
+      ExecStopPost = "-${hcPing}";
       Nice = 19;
       IOSchedulingClass = "idle";
     };
