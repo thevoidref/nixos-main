@@ -16,6 +16,7 @@
     rclone
     qpdf pdfarranger
     audacity ffmpeg playerctl tauon picard
+    tor-browser
   ];
 
   imports = [
