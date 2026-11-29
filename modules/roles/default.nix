@@ -30,5 +30,6 @@
     ../programs/thunar
     ../programs/obs
     ../programs/founder
+    ../programs/virt-manager
   ];
 }
