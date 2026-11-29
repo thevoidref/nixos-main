@@ -1,4 +1,4 @@
-{ pkgs, lib, config, hostCfg, inputs, ... }:
+{ pkgs, lib, hostCfg, ... }:
 
 let
   rolePackages = {
@@ -11,7 +11,7 @@ let
   registry = import ./registry.nix;
 
   # Get lists of users on host, make it a single list of unique users
-  accessLists = builtins.map (listName: import ./lists/${listName}.nix) hostCfg.accessLists;
+  accessLists = map (listName: import ./lists/${listName}.nix) hostCfg.accessLists;
   allowedUsers = lib.unique (builtins.concatLists accessLists);
 
   # Get listed users specs from database
@@ -31,7 +31,7 @@ in
     extraGroups  = spec.extraGroups;
     shell        = pkgs.${spec.shell};
     packages     = builtins.concatLists (
-      builtins.map (role: rolePackages.${role} { inherit pkgs; })
+      map (role: rolePackages.${role} { inherit pkgs; })
         (builtins.filter (role: builtins.hasAttr role rolePackages)
           (spec.roles or []))
     );
@@ -46,26 +46,6 @@ in
         if [ ! -d "/home/${username}/.dotfiles" ]; then
           ${pkgs.git}/bin/git clone "${spec.dotfilesUrl}" "/home/${username}/.dotfiles"
           chown -R ${username}:users "/home/${username}/.dotfiles"
-        fi
-      ''}
-
-      # Write git config only if it doesn't exist yet
-      ${lib.optionalString (spec ? gitName && spec ? gitEmail) ''
-        GIT_CONFIG="/home/${username}/.dotfiles/.config/git/config"
-        if [ ! -f "$GIT_CONFIG" ]; then
-          mkdir -p "$(dirname "$GIT_CONFIG")"
-          printf '%s\n' \
-            '[user]' \
-            '    name = ${spec.gitName}' \
-            '    email = ${spec.gitEmail}' \
-            '[core]' \
-            '    editor = nvim' \
-            '[init]' \
-            '    defaultBranch = main' \
-            '[push]' \
-            '    autoSetupRemote = true' \
-            > "$GIT_CONFIG"
-          chown -R ${username}:users "/home/${username}/.dotfiles/.config/git"
         fi
       ''}
     '';

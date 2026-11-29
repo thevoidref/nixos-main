@@ -9,8 +9,6 @@
     shell       = "fish";
 
     dotfilesUrl = "https://github.com/thevoidref/dotfiles.git";
-    gitName     = "thevoidref";
-    gitEmail    = "thevoidref@gmail.com";
   };
   # Insert other users here
 }

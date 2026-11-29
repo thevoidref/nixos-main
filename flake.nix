@@ -9,13 +9,12 @@
     };
   };
 
-  outputs = inputs@{ self, nixpkgs, ... }:
+  outputs = inputs@{ nixpkgs, ... }:
   let
     hosts = import ./hosts/registry.nix;
   in {
     nixosConfigurations = builtins.mapAttrs (hostname: hostCfg:
       nixpkgs.lib.nixosSystem {
-        system = hostCfg.system;
         specialArgs = { inherit inputs hostname hostCfg; };
         modules = [
           ./hosts/${hostname}   # Machine: hardware, GPU, specifics
