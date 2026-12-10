@@ -7,6 +7,7 @@
       liberation_ttf
       noto-fonts
       noto-fonts-color-emoji
+      noto-fonts-cjk-sans
 
       # Mono: terminal & code
       googlesans-code
