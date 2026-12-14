@@ -3,6 +3,7 @@
   programs.nix-index-database.comma.enable = true;
   programs.nix-ld.enable = true;
   programs.direnv = { enable = true; nix-direnv.enable = true; };
+  programs.gpu-screen-recorder.enable = true;
 
   environment.systemPackages = with pkgs; [
     btop ncdu
