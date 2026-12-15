@@ -10,7 +10,7 @@
     yazi ripgrep zoxide fd file
     curl git tmux
     fuzzel cliphist hyprpicker ghostty cmatrix
-    vesktop obsidian onlyoffice-desktopeditors
+    vesktop notesnook onlyoffice-desktopeditors
     chromium
     rbw
     _7zip-zstd unzip zip
